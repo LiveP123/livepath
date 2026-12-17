@@ -1,0 +1,615 @@
+{
+  "name": "LivePath - Place IL",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        1776,
+        -128
+      ],
+      "id": "26cf3551-ff06-4fad-ae7e-18e00380ff61",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  { json: { company: \"AppsFlyer\", slug: \"appsflyer\" } },\n  { json: { company: \"Monday.com\", slug: \"mondaydotcom\" } },\n  { json: { company: \"Gong\", slug: \"gongio\" } },\n  { json: { company: \"Melio\", slug: \"melio\" } },\n  { json: { company: \"Payoneer\", slug: \"payoneer\" } },\n  { json: { company: \"Riskified\", slug: \"riskified\" } },\n  { json: { company: \"Redis\", slug: \"redis\" } },\n  { json: { company: \"JFrog\", slug: \"jfrog\" } }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        -128
+      ],
+      "id": "f5b1e3b2-9e0e-4c2b-a18f-226a87aba02d",
+      "name": "Target Companies"
+    },
+    {
+      "parameters": {
+        "url": "=https://boards-api.greenhouse.io/v1/boards/{{ $json.slug }}/jobs?content=true",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2224,
+        -128
+      ],
+      "id": "49242c8d-30e4-4219-bf7e-2575987b6faf",
+      "name": "Fetch Greenhouse Jobs",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const companyItems = $('Target Companies').all();\nconst rawResponses = $input.all();\n\nconst israelRegex = /israel|tel aviv|herzliya|yokneam|haifa|jerusalem|ra'?anana|petah tikva|ramat gan|netanya|rehovot/i;\nconst targetRoleRegex = /student|junior|intern|graduate|entry|associate|qa|quality|accessibility|a11y|automation|test|סטודנט|ג'וניור|בדיקות|נגישות/i;\nconst excludeRegex = /wordpress|customer support|sales|recruiter|human resources|account executive|marketing|sdr|bdr|\\bvp\\b|director|head of|principal|staff engineer/i;\n\nfunction stripHtml(html) {\n  if (!html) return \"\";\n  return html\n    .replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\").replace(/&amp;/g, \"&\").replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\")\n    .replace(/<[^>]*>/g, \" \")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\nfunction resolveCompanyName(jobUrl, fallbackName) {\n  if (fallbackName && fallbackName !== \"Unknown\") return fallbackName;\n  const match = String(jobUrl || \"\").match(/greenhouse\\.io\\/([^/]+)/i);\n  return match ? match[1].charAt(0).toUpperCase() + match[1].slice(1) : \"Unknown\";\n}\n\nconst normalizedJobs = [];\nconst seenKeys = new Set();\n\nrawResponses.forEach((item, idx) => {\n  const fallbackCompany = companyItems[idx]?.json?.company || \"Unknown\";\n  const jobs = item.json?.jobs || [];\n\n  for (const job of jobs) {\n    const title = (job.title || \"\").trim();\n    const location = (job.location?.name || \"\").trim();\n    const url = job.absolute_url || \"\";\n    const companyName = resolveCompanyName(url, fallbackCompany);\n\n    if (!israelRegex.test(location)) continue;\n    if (excludeRegex.test(title)) continue;\n\n    // מניעת כפילויות לפי מזהה משרה או צירוף חברה+כותרת\n    const dedupKey = job.id\n      ? `id:${job.id}`\n      : `${companyName.toLowerCase()}::${title.toLowerCase()}`;\n    if (seenKeys.has(dedupKey)) continue;\n    seenKeys.add(dedupKey);\n\n    const cleanDesc = stripHtml(job.content).slice(0, 1400);\n    const isTargetRole = targetRoleRegex.test(title) || targetRoleRegex.test(cleanDesc);\n\n    normalizedJobs.push({\n      json: {\n        title,\n        company: companyName,\n        location,\n        is_target_role: isTargetRole,\n        url,\n        description: cleanDesc\n      }\n    });\n  }\n});\n\nconst matchedRoles = normalizedJobs.filter(j => j.json.is_target_role);\nconst finalResults = matchedRoles.length >= 5 ? matchedRoles : normalizedJobs.slice(0, 25);\n\nreturn finalResults;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        -128
+      ],
+      "id": "11701bc8-2995-47b4-9a3f-0b8636d548e9",
+      "name": "Filter & Normalize Jobs"
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $input.first().json.body || $input.first().json;\n\nreturn [{\n  json: {\n    title: src.title || 'Untitled Role',\n    company: src.company || 'Unknown Company',\n    location: src.location || 'Israel',\n    is_target_role: true,\n    url: src.url || 'manual-entry',\n    description: src.description || ''\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2896,
+        -128
+      ],
+      "id": "2b7e6a64-ce07-4cfb-9e7b-49e7859e9e5e",
+      "name": "Normalize Manual Job"
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $input.all().map(item => item.json);\n\nconst formattedList = jobs.map((j, i) => \n  `Job #${i + 1}: ${j.title} at ${j.company} (${j.location})\\nDescription: ${j.description}`\n).join(\"\\n\\n---\\n\\n\");\n\nreturn [{\n  json: {\n    job_count: jobs.length,\n    jobs_text: formattedList\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3152,
+        112
+      ],
+      "id": "e3d009a3-1e2c-49a4-9a1e-b44332ef6b97",
+      "name": "Bundle Jobs"
+    },
+    {
+      "parameters": {
+        "fileSelector": "data/genericCV.md",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        3456,
+        112
+      ],
+      "id": "5813ecca-3f24-4536-abf3-7444e6611f73",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        3712,
+        112
+      ],
+      "id": "6c80b95a-be30-4721-925c-f9fbfdd5521d",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3-flash-preview",
+          "mode": "list",
+          "cachedResultName": "Gemini 3 Flash Preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a senior technical career architect for the Israeli high-tech market.\nCompare the candidate's CV against the target job descriptions below.\n\nCandidate CV:\n{{ $json.data }}\n\nTarget Jobs:\n{{ $('Bundle Jobs').first().json.jobs_text }}\n\nTask:\nIdentify the top 3 to 5 high-impact technical skills, frameworks, or tools requested in these jobs that are missing or underdeveloped in the candidate's CV.\n\nRules for high-value output:\n1. Never output Google search URLs. For each skill, provide a direct URL to the official documentation, interactive tutorial, or hands-on quickstart guide (e.g., official docs, MDN, Playwright docs, Docker getting-started).\n2. Design a concrete, portfolio-grade mini-project that directly builds upon the candidate's existing experience in the CV (such as extending a C/Linux system project, a React/Node.js web application, or an API automation workflow) rather than a generic \"Hello World\" exercise.\n3. Write all Hebrew fields in sharp, practical, professional Hebrew, keeping technical terms in English.\n\nReturn ONLY a valid JSON array (no markdown fences, no extra text) where each object has these exact keys:\n- \"skill_name\": string (concise technical skill or tool name in English)\n- \"market_frequency\": number (how many jobs in the input mention or benefit from this skill)\n- \"priority_domain\": string (one of: \"Development\", \"QA & Automation\", \"Accessibility (A11y)\", \"Data & Backend\")\n- \"sample_companies\": string (comma-separated list of companies requesting this skill)\n- \"gap_analysis\": string (2 concise sentences in Hebrew explaining why this skill is critical in these roles and how it complements the candidate's current stack)\n- \"mini_project_title\": string (compelling Hebrew title for a hands-on mini-project)\n- \"mini_project_plan\": string (3 concrete implementation steps in Hebrew showing exactly what to build and what GitHub deliverable to produce)\n- \"official_doc_title\": string (Hebrew label for the official resource, e.g., \"התיעוד הרשמי ומדריך ההתחלה של Playwright\")\n- \"official_doc_url\": string (direct URL to the official documentation or interactive guide — NO google.com/search links)\nסגנון וטון כתיבה (חובה):\n- פני תמיד ישירות למשתמשת בגוף שני נקבה (\"את\", \"שלך\", \"לך\", \"תוכלי\", \"תבני\", \"יעזור לך\") בטון חם, מזמין, מעודד ומקצועי.\n- לעולם אל תשתמשי בגוף שלישי (\"המועמדת\", \"לה\", \"שלה\", \"הידע של המועמדת\").\n- לדוגמה: במקום \"הידע הנוכחי של המועמדת מוגבל... הבנה ב-Docker תאפשר לה...\", כתבי: \"הידע הקיים שלך מתמקד ב... היכרות מעשית עם Docker תאפשר לך...\".\n- הקפידי תמיד על רווח תקני לפני ואחרי מילים באנגלית בתוך משפט עברי (לדוגמה: \"תפקידי Design\", \"למידת SystemVerilog\")."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        3120,
+        352
+      ],
+      "id": "0dced27a-3ce9-482c-a0ef-c9003e363014",
+      "name": "Analyze Skill Gaps",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "2ZhUeQ15ZgQHdGIk",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawItem = $input.first().json;\nconst rawText =\n  rawItem.content?.parts?.[0]?.text ||\n  rawItem.text ||\n  rawItem.output ||\n  JSON.stringify(rawItem);\n\nconst cleaned = rawText\n  .replace(/^```(?:json)?\\s*/i, \"\")\n  .replace(/\\s*```$/i, \"\")\n  .trim();\n\nlet skills;\ntry {\n  skills = JSON.parse(cleaned);\n} catch (err) {\n  throw new Error(`שגיאה בפענוח ה-JSON מ-Gemini: ${err.message}`);\n}\n\nif (!Array.isArray(skills) || skills.length === 0) {\n  throw new Error(\"לא התקבלה רשימת מיומנויות תקינה מ-Gemini.\");\n}\n\nreturn skills.map(skill => ({\n  json: {\n    skill_name: skill.skill_name || \"Unknown Skill\",\n    market_frequency: Number(skill.market_frequency) || 1,\n    priority_domain: skill.priority_domain || \"Development\",\n    sample_companies: skill.sample_companies || \"\",\n    gap_analysis: skill.gap_analysis || \"\",\n    mini_project_title: skill.mini_project_title || \"\",\n    mini_project_plan: skill.mini_project_plan || \"\",\n    official_doc_title: skill.official_doc_title || \"תיעוד רשמי ומדריך התחלה\",\n    official_doc_url: skill.official_doc_url || skill.official_url || \"\"\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3392,
+        352
+      ],
+      "id": "b035a3dd-d71d-4997-889a-9f1ae01ab5e3",
+      "name": "Parse Skill Gaps"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        3616,
+        352
+      ],
+      "id": "88b51833-0b8d-4c1a-acc7-3568dbbda193",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "skill_gaps.csv",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        3840,
+        352
+      ],
+      "id": "1c2ebbcf-be28-41fc-81f4-c72ae91d9f94",
+      "name": "Read/Write Files from Disk1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        2944,
+        112
+      ],
+      "id": "a6585737-31aa-42e0-9500-b4b72a9ec10b",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "submit-job",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        2704,
+        -128
+      ],
+      "id": "80e79837-7d1c-4d2f-a1e6-7195ba27f952",
+      "name": "Receive Submitted Job",
+      "webhookId": "0159e67b-8b60-4888-bc46-a2e70e8cb3f3"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "extract-job",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        3120,
+        -128
+      ],
+      "id": "655424e9-cd7c-4998-aecb-de10fb21dfa6",
+      "name": "Receive Job URL",
+      "webhookId": "e1cf3bc8-d350-467c-8107-b974346c86e3"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.url }}",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3344,
+        -128
+      ],
+      "id": "963a6aa9-3eb6-4d3e-86f6-74519f6067cf",
+      "name": "Fetch Job Page",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = String($input.first().json.data || '');\n\n// Extract JobPosting JSON-LD before stripping script tags\nconst ldBlocks = [];\nconst ldMatches = raw.matchAll(/<script[^>]*type=[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi);\nfor (const m of ldMatches) {\n  const content = m[1].trim();\n  if (/JobPosting/i.test(content)) {\n    ldBlocks.push(content);\n  }\n}\n\n// Extract meta description if present\nconst metaMatch = raw.match(/<meta[^>]*name=[\"']description[\"'][^>]*content=([\"'])([\\s\\S]*?)\\1/i)\n  || raw.match(/<meta[^>]*property=[\"']og:description[\"'][^>]*content=([\"'])([\\s\\S]*?)\\1/i);\nconst metaDesc = metaMatch ? metaMatch[2].trim() : '';\n\n// Clean visible page HTML\nconst bodyText = raw\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nconst combined = [\n  ldBlocks.length ? 'STRUCTURED DATA:\\n' + ldBlocks.join('\\n') : '',\n  metaDesc ? 'META DESCRIPTION:\\n' + metaDesc : '',\n  'PAGE TEXT:\\n' + bodyText\n].filter(Boolean).join('\\n\\n').slice(0, 12000);\n\nreturn [{ json: { page_text: combined } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3568,
+        -128
+      ],
+      "id": "0b8ef6f5-c943-4dda-a36c-88ad1b93e47c",
+      "name": "Clean Page HTML"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3-flash-preview",
+          "mode": "list",
+          "cachedResultName": "Gemini 3 Flash Preview",
+          "cachedResultUrl": ""
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Extract the job details from the text below and return ONLY a valid JSON object with these exact keys: \"title\", \"company\", \"location\", \"description\". Do not include markdown or backticks. Text: {{ $json.page_text }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        3792,
+        -128
+      ],
+      "id": "68724260-9827-4d4e-9523-cf57c25d2801",
+      "name": "Extract Job Details",
+      "retryOnFail": true,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "lkTWpqQ2MNAQTyYh",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst raw = item.content?.parts?.[0]?.text || item.text || '{}';\nconst cleaned = raw.replace(/```json|```/g, '').trim();\n\ntry {\n  return [{ json: JSON.parse(cleaned) }];\n} catch (e) {\n  return [{ json: { title: '', company: '', location: '', description: cleaned } }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4112,
+        -128
+      ],
+      "id": "4a9d43c7-a864-4733-ba50-20e35cb618c7",
+      "name": "Parse Job JSON"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4336,
+        -128
+      ],
+      "id": "05019d15-7262-4914-b271-cd7c1b7169dd",
+      "name": "Return Job Details"
+    },
+    {
+      "parameters": {
+        "jsCode": "const LOGO_URL = 'https://raw.githubusercontent.com/LiveP123/livepath/main/livepath_wordmark.png';\n\nlet items = [];\ntry {\n  items = $('Parse Skill Gaps').all();\n} catch (e) {\n  items = $input.all();\n}\n\nconst skills = items.map(item => item.json).filter(s => s && s.skill_name);\n\nconst reportDate = new Date().toLocaleDateString('he-IL', {\n  year: 'numeric',\n  month: 'long',\n  day: 'numeric'\n});\n\nfunction escapeHtml(str) {\n  return String(str || '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n}\n\nfunction normalizeBidiSpacing(text) {\n  return String(text || '')\n    .replace(/([\\u0590-\\u05FF])([A-Za-z])/g, '$1 $2')\n    .replace(/([A-Za-z\\+\\#\\)])([\\u0590-\\u05FF])/g, '$1 $2')\n    .replace(/([\\u0590-\\u05FF]):([A-Za-z])/g, '$1: $2');\n}\n\nfunction isMostlyEnglish(text) {\n  const str = String(text || '');\n  const hebrewChars = (str.match(/[\\u0590-\\u05FF]/g) || []).length;\n  const latinChars = (str.match(/[A-Za-z]/g) || []).length;\n  return latinChars > 0 && hebrewChars === 0;\n}\n\nfunction formatBidiText(text) {\n  const spaced = normalizeBidiSpacing(text);\n  const escaped = escapeHtml(spaced);\n  if (isMostlyEnglish(spaced)) return escaped;\n  return escaped.replace(\n    /(&[a-zA-Z0-9#]+;)|([A-Za-z][A-Za-z0-9\\s\\.\\-\\+\\#\\/\\(\\)_:]*[A-Za-z0-9\\)\\+#]|[A-Za-z])/g,\n    (match, entity, eng) => (entity ? entity : `${eng}&rlm;`)\n  );\n}\n\nfunction formatPlan(planText) {\n  if (!planText) return '';\n  const lines = String(planText)\n    .replace(/\\s+(?=[2-9]\\.\\s)/g, '\\n')\n    .split(/\\r?\\n/)\n    .map(line => line.trim())\n    .filter(Boolean);\n\n  return lines.map(line => {\n    const ltr = isMostlyEnglish(line);\n    return `<div dir=\"${ltr ? 'ltr' : 'rtl'}\" style=\"text-align: ${ltr ? 'left' : 'right'}; margin-bottom: 8px; line-height: 1.7;\">${formatBidiText(line)}</div>`;\n  }).join('');\n}\n\nconst brandHeaderHtml = LOGO_URL\n  ? `\n    <div dir=\"rtl\" style=\"margin-bottom: 14px; text-align: right;\">\n      <img src=\"${escapeHtml(LOGO_URL)}\" alt=\"LivePath\" height=\"54\" style=\"height: 54px; width: auto; display: block; border: 0; border-radius: 6px;\">\n    </div>\n    <div dir=\"rtl\" style=\"font-size: 12px; color: #2a8c9e; font-weight: 700; letter-spacing: 0.6px; margin-bottom: 10px; text-align: right;\">\n      ${reportDate}\n    </div>\n  `\n  : `\n    <div dir=\"rtl\" style=\"font-size: 12px; color: #2a8c9e; font-weight: 700; letter-spacing: 0.8px; margin-bottom: 10px; text-align: right;\">\n      <span dir=\"ltr\" style=\"unicode-bidi: embed;\">LIVEPATH</span>&rlm;&nbsp;&bull;&nbsp;${reportDate}\n    </div>\n  `;\n\nconst skillsHtml = skills.length > 0\n  ? skills.map((s, index) => {\n      const hasValidUrl = typeof s.official_doc_url === 'string' && s.official_doc_url.startsWith('http');\n      const gapLtr = isMostlyEnglish(s.gap_analysis);\n      const titleLtr = isMostlyEnglish(s.mini_project_title);\n      const btnText = s.official_doc_title || `מדריך רשמי: ${s.skill_name}`;\n\n      const companiesHtml = s.sample_companies\n        ? `<div dir=\"rtl\" style=\"margin: 12px 0 16px 0; font-size: 13.5px; color: #5a6772; text-align: right;\">\n             <strong style=\"color: #3d4a54;\">חברות רלוונטיות:</strong>&nbsp;<span dir=\"ltr\" style=\"unicode-bidi: embed;\">${escapeHtml(normalizeBidiSpacing(s.sample_companies))}</span>&rlm;\n           </div>`\n        : '';\n\n      const projectHtml = s.mini_project_title\n        ? `\n          <div dir=\"rtl\" style=\"padding: 18px 20px; background-color: #f3f8f9; border: 1px solid #dcebef; border-right: 4px solid #2a8c9e; border-radius: 10px; margin: 16px 0; text-align: right;\">\n            <div dir=\"${titleLtr ? 'ltr' : 'rtl'}\" style=\"font-size: 15px; font-weight: 700; color: #1d6b7a; margin-bottom: 10px; text-align: ${titleLtr ? 'left' : 'right'};\">\n              מיני-פרויקט לתיק העבודות:&nbsp;${formatBidiText(s.mini_project_title)}\n            </div>\n            <div dir=\"rtl\" style=\"font-size: 14px; color: #334155; text-align: right;\">\n              ${formatPlan(s.mini_project_plan)}\n            </div>\n          </div>\n        `\n        : '';\n\n      const docButtonHtml = hasValidUrl\n        ? `\n          <div dir=\"rtl\" style=\"margin-top: 18px; text-align: right;\">\n            <a href=\"${escapeHtml(s.official_doc_url)}\" target=\"_blank\" dir=\"rtl\" style=\"display: inline-block; background-color: #2a8c9e; color: #ffffff; font-size: 13.5px; font-weight: 600; text-decoration: none; padding: 10px 20px; border-radius: 8px;\">\n              ${formatBidiText(btnText)}\n            </a>\n          </div>\n        `\n        : '';\n\n      return `\n        <div dir=\"rtl\" style=\"padding: 28px 0; border-bottom: 1px solid #eaedf0; text-align: right;\">\n          <div dir=\"rtl\" style=\"margin-bottom: 10px; text-align: right;\">\n            <span dir=\"rtl\" style=\"display: inline-block; background-color: #eaf4f6; color: #227483; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 20px;\">\n              <span dir=\"ltr\" style=\"unicode-bidi: embed;\">${escapeHtml(normalizeBidiSpacing(s.priority_domain))}</span>&rlm;&nbsp;&bull;&nbsp;הופיע ב-${s.market_frequency || 1} משרות\n            </span>\n          </div>\n\n          <h2 dir=\"ltr\" style=\"margin: 0 0 12px 0; font-size: 19px; font-weight: 700; color: #1e293b; text-align: left;\">\n            ${index + 1}. ${escapeHtml(normalizeBidiSpacing(s.skill_name))}\n          </h2>\n\n          <p dir=\"${gapLtr ? 'ltr' : 'rtl'}\" style=\"margin: 0; font-size: 15px; line-height: 1.75; color: #475569; text-align: ${gapLtr ? 'left' : 'right'};\">\n            ${formatBidiText(s.gap_analysis)}\n          </p>\n\n          ${companiesHtml}\n          ${projectHtml}\n          ${docButtonHtml}\n        </div>\n      `;\n    }).join('')\n  : `\n    <div dir=\"rtl\" style=\"padding: 24px 0; text-align: right;\">\n      <p dir=\"rtl\" style=\"font-size: 15px; color: #475569; margin: 0; text-align: right;\">\n        לא זוהו פערי מיומנויות מהותיים במשרות שנסרקו בהרצה זו.\n      </p>\n    </div>\n  `;\n\nconst emailHtml = `\n<!DOCTYPE html>\n<html lang=\"he\" dir=\"rtl\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n</head>\n<body dir=\"rtl\" style=\"margin: 0; padding: 0; background-color: #f3f3f1; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif; color: #334155;\">\n  <table dir=\"rtl\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color: #f3f3f1; padding: 36px 16px;\">\n    <tr>\n      <td align=\"center\">\n        <table dir=\"rtl\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width: 620px; background-color: #ffffff; padding: 40px 36px; border-radius: 14px; border: 1px solid #e5e7eb;\">\n          \n          <tr>\n            <td dir=\"rtl\" style=\"padding-bottom: 24px; border-bottom: 1px solid #eaedf0; text-align: right;\">\n              ${brandHeaderHtml}\n              <h1 dir=\"rtl\" style=\"margin: 0 0 12px 0; font-size: 24px; font-weight: 700; color: #1e293b; text-align: right;\">\n                שלום חיה!\n              </h1>\n              <p dir=\"rtl\" style=\"margin: 0; font-size: 15px; line-height: 1.75; color: #475569; text-align: right;\">\n                קבלי דוח קצר על המיומנויות שכדאי לך לעבוד עליהן כדי להתאים למשרות מובילות שמצאנו. הכנו לך גם תוכנית למיני-פרויקט וקישור ישיר לתיעוד הרשמי בכל תחום.\n              </p>\n            </td>\n          </tr>\n\n          <tr>\n            <td dir=\"rtl\" style=\"text-align: right;\">\n              ${skillsHtml}\n            </td>\n          </tr>\n\n          <tr>\n            <td dir=\"ltr\" style=\"padding-top: 26px; text-align: center; font-size: 12.5px; color: #64748b; line-height: 1.7;\">\n              <div style=\"font-weight: 700; color: #2a8c9e; margin-bottom: 2px;\">\n                LivePath - Automated Career Intelligence\n              </div>\n              <div>\n                Built by <strong>Chaya V.</strong> &bull; Powered by n8n, Google Gemini AI \n              </div>\n            </td>\n          </tr>\n\n        </table>\n      </td>\n    </tr>\n  </table>\n</body>\n</html>\n`;\n\nconst subject = `היי חיה, הנה הצעד הבא בחיפוש העבודה שלך - ${skills.length} מיומנויות שכדאי לך לעבוד עליהן`;\n\nreturn [{\n  json: {\n    subject,\n    html: emailHtml,\n    html_body: emailHtml,\n    emailHtml\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4064,
+        352
+      ],
+      "id": "756d47d6-d38f-4139-ba34-a1c8248b5879",
+      "name": "Build HTML Report"
+    },
+    {
+      "parameters": {
+        "fromEmail": "your-email@example.com",
+        "toEmail": "your-email@example.com",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        4288,
+        352
+      ],
+      "id": "a3f08bdf-cdde-42d0-bcd2-ceced0e61f34",
+      "name": "Send Skill Gap Report",
+      "webhookId": "0479af24-2f90-4ef7-9e63-dc1acc847b8f",
+      "credentials": {
+        "smtp": {
+          "id": "Rl86Om2m1CxGMD7A",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Target Companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Target Companies": {
+      "main": [
+        [
+          {
+            "node": "Fetch Greenhouse Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Greenhouse Jobs": {
+      "main": [
+        [
+          {
+            "node": "Filter & Normalize Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter & Normalize Jobs": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Manual Job": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Bundle Jobs": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Analyze Skill Gaps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Skill Gaps": {
+      "main": [
+        [
+          {
+            "node": "Parse Skill Gaps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Skill Gaps": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk1": {
+      "main": [
+        [
+          {
+            "node": "Build HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Bundle Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Submitted Job": {
+      "main": [
+        [
+          {
+            "node": "Normalize Manual Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Job URL": {
+      "main": [
+        [
+          {
+            "node": "Fetch Job Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Job Page": {
+      "main": [
+        [
+          {
+            "node": "Clean Page HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Page HTML": {
+      "main": [
+        [
+          {
+            "node": "Extract Job Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Job Details": {
+      "main": [
+        [
+          {
+            "node": "Parse Job JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Job JSON": {
+      "main": [
+        [
+          {
+            "node": "Return Job Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Send Skill Gap Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b23652ca-25c5-4a40-af68-4decd86f627c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5c926c1b8fe9e03a3a6f43064062d0c331b931a172ddef520979d3091a481afe"
+  },
+  "nodeGroups": [],
+  "id": "GM6VCWYcAzAq4CMz",
+  "tags": []
+}

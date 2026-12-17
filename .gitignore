@@ -1,0 +1,9 @@
+.env
+.npm-cache/
+*.zip
+*.mp4
+*.txt
+binary-data.csv
+gapforge-workflow.json
+Skill Analyzer - Place IL.json
+data/cv.md

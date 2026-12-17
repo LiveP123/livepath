@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LivePath — ניתוח פערי מיומנויות ותוכנית מיני-פרויקטים</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-page: #f3f3f1;
+      --bg-card: #ffffff;
+      --bg-soft: #f3f8f9;
+      --border-light: #e5e7eb;
+      --border-soft: #dcebef;
+      --teal-primary: #2a8c9e;
+      --teal-hover: #217382;
+      --teal-dark: #1d6b7a;
+      --teal-badge-bg: #eaf4f6;
+      --text-main: #1e293b;
+      --text-body: #475569;
+      --text-muted: #64748b;
+      --error-bg: #fef2f2;
+      --error-text: #b91c1c;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-page);
+      font-family: 'Heebo', 'Segoe UI', Arial, sans-serif;
+      color: var(--text-main);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @media (min-width: 821px) {
+      body {
+        height: 100vh;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px 24px;
+      }
+
+      .container {
+        height: calc(100vh - 36px);
+        max-height: 850px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+    }
+
+    @media (max-width: 820px) {
+      body {
+        padding: 20px 14px;
+      }
+    }
+
+    .container {
+      width: 100%;
+      max-width: 920px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: 16px;
+      padding: 22px 34px;
+      gap: 14px;
+    }
+
+    /* Centered Header: Cropped Large Logo + Instruction Underneath */
+    .header {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #eaedf0;
+      flex-shrink: 0;
+    }
+
+    .logo-wrap {
+      height: 84px;
+      width: 100%;
+      max-width: 420px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logo-wrap img {
+      height: 215px;
+      width: auto;
+      max-width: none;
+      display: block;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-body);
+      line-height: 1.5;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background-color: var(--teal-badge-bg);
+      color: var(--teal-dark);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 20px;
+      direction: ltr;
+      white-space: nowrap;
+    }
+
+    @media (min-width: 821px) {
+      .status-pill {
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .logo-wrap {
+        height: 66px;
+        max-width: 320px;
+      }
+      .logo-wrap img {
+        height: 170px;
+      }
+      .status-pill {
+        margin-top: 4px;
+      }
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--teal-primary);
+    }
+
+    /* Step 1 Box */
+    .extract-box {
+      background-color: var(--bg-soft);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 13px 18px;
+      flex-shrink: 0;
+    }
+
+    .extract-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .extract-label {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--teal-dark);
+      white-space: nowrap;
+    }
+
+    /* Step 2 Form */
+    .form-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--teal-dark);
+      flex-shrink: 0;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 680px) {
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .textarea-group {
+      flex: 1;
+      min-height: 0;
+    }
+
+    label {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    input[type="text"],
+    input[type="url"],
+    textarea {
+      width: 100%;
+      font-family: 'Heebo', 'Segoe UI', Arial, sans-serif;
+      font-size: 14.5px;
+      color: var(--text-main);
+      background-color: #fafbfa;
+      border: 1px solid #d8dee4;
+      border-radius: 10px;
+      padding: 9px 13px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    input:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--teal-primary);
+      background-color: #ffffff;
+    }
+
+    input.ltr-input {
+      direction: ltr;
+      text-align: left;
+    }
+
+    textarea {
+      flex: 1;
+      min-height: 110px;
+      overflow-y: auto;
+      resize: vertical;
+      line-height: 1.65;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: 'Heebo', 'Segoe UI', Arial, sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 20px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: var(--teal-primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--teal-hover);
+    }
+
+    .btn-secondary {
+      background-color: var(--teal-badge-bg);
+      color: var(--teal-dark);
+      border: 1px solid var(--border-soft);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: #dceef2;
+    }
+
+    .actions-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    /* Inline Compact Banners */
+    .banner {
+      display: none;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .banner.show {
+      display: block;
+    }
+
+    .extract-banner {
+      margin-top: 8px;
+    }
+
+    .submit-banner {
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .banner-info {
+      background-color: var(--bg-soft);
+      border: 1px solid var(--border-soft);
+      border-right: 4px solid var(--teal-primary);
+      color: var(--teal-dark);
+    }
+
+    .banner-error {
+      background-color: var(--error-bg);
+      border: 1px solid #fecaca;
+      border-right: 4px solid var(--error-text);
+      color: var(--error-text);
+    }
+
+    .bidi-ltr {
+      direction: ltr;
+      unicode-bidi: isolate;
+      display: inline-block;
+    }
+
+    /* Footer */
+    .footer {
+      padding-top: 10px;
+      border-top: 1px solid #eaedf0;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      direction: ltr;
+      flex-shrink: 0;
+    }
+
+    .footer-title {
+      font-weight: 700;
+      color: var(--teal-primary);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="logo-wrap">
+<img
+  src="livepath_wordmark.png"
+  alt="LivePath — Automated Career Intelligence"
+  style="mix-blend-mode: multiply;"
+>
+</div>
+      <p class="subtitle">
+        הדביקי קישור למשרה לחילוץ אוטומטי או הזיני פרטים ידנית לקבלת דוח אישי מול <span class="bidi-ltr">cv.md</span> ישירות למייל.
+      </p>
+      <span class="status-pill">
+        <span class="status-dot"></span>
+        n8n Pipeline Connected
+      </span>
+    </header>
+
+    <!-- 1. Auto Extract Strip -->
+    <section class="extract-box">
+      <div class="extract-row">
+        <label for="jobUrl" class="extract-label">1. חילוץ אוטומטי מקישור:</label>
+        <input
+          type="url"
+          id="jobUrl"
+          class="ltr-input"
+          style="flex: 1; min-width: 240px; background-color: #ffffff;"
+          placeholder="https://boards.greenhouse.io/..."
+        >
+        <button type="button" id="extractBtn" class="btn btn-primary">
+          חילוץ פרטי משרה
+        </button>
+      </div>
+      <div id="extractBanner" class="banner extract-banner"></div>
+    </section>
+
+    <!-- 2. Job Details Form -->
+    <form id="jobForm" class="form-section">
+      <h2 class="section-title">2. פרטי המשרה לניתוח ושליחת דוח למייל</h2>
+
+      <div class="grid-3">
+        <div class="field-group">
+          <label for="jobTitle">שם התפקיד</label>
+          <input type="text" id="jobTitle" required placeholder="Student Software Engineer">
+        </div>
+        <div class="field-group">
+          <label for="jobCompany">חברה</label>
+          <input type="text" id="jobCompany" required placeholder="AppsFlyer">
+        </div>
+        <div class="field-group">
+          <label for="jobLocation">מיקום</label>
+          <input type="text" id="jobLocation" placeholder="Tel Aviv / Hybrid">
+        </div>
+      </div>
+
+      <div class="field-group textarea-group">
+        <label for="jobDescription">תיאור המשרה ודרישות הסף</label>
+        <textarea
+          id="jobDescription"
+          required
+          placeholder="הדביקי כאן את תיאור המשרה..."
+        ></textarea>
+      </div>
+
+      <div class="actions-row">
+        <button type="submit" id="submitBtn" class="btn btn-primary">
+          הפעילי ניתוח פערים ושלחי דוח למייל
+        </button>
+        <button type="button" id="clearBtn" class="btn btn-secondary">
+          נקי טופס
+        </button>
+        <div id="submitBanner" class="banner submit-banner"></div>
+      </div>
+    </form>
+
+    <footer class="footer">
+      <span class="footer-title">LivePath</span> &mdash; Automated Career Intelligence &bull; Built by <strong>Chaya V.</strong> &bull; Powered by n8n, Google Gemini AI &amp; Notion
+    </footer>
+  </div>
+
+  <script>
+    const EXTRACT_WEBHOOK = 'http://localhost:5679/webhook/extract-job';
+    const SUBMIT_WEBHOOK = 'http://localhost:5679/webhook/submit-job';
+
+    const jobUrlInput = document.getElementById('jobUrl');
+    const extractBtn = document.getElementById('extractBtn');
+    const extractBanner = document.getElementById('extractBanner');
+
+    const jobForm = document.getElementById('jobForm');
+    const jobTitleInput = document.getElementById('jobTitle');
+    const jobCompanyInput = document.getElementById('jobCompany');
+    const jobLocationInput = document.getElementById('jobLocation');
+    const jobDescriptionInput = document.getElementById('jobDescription');
+    const submitBtn = document.getElementById('submitBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const submitBanner = document.getElementById('submitBanner');
+
+    function showBanner(el, type, text) {
+      const baseClass = el.id === 'extractBanner' ? 'banner extract-banner show' : 'banner submit-banner show';
+      el.className = `${baseClass} ${type === 'error' ? 'banner-error' : 'banner-info'}`;
+      el.textContent = text;
+    }
+
+    function applyTextDirection(inputEl) {
+      const val = inputEl.value.trim();
+      if (!val) {
+        inputEl.style.direction = 'rtl';
+        inputEl.style.textAlign = 'right';
+        return;
+      }
+      const hasHebrew = /[\u0590-\u05FF]/.test(val);
+      inputEl.style.direction = hasHebrew ? 'rtl' : 'ltr';
+      inputEl.style.textAlign = hasHebrew ? 'right' : 'left';
+    }
+
+    [jobTitleInput, jobCompanyInput, jobLocationInput, jobDescriptionInput].forEach(el => {
+      el.addEventListener('input', () => applyTextDirection(el));
+    });
+
+    extractBtn.addEventListener('click', async () => {
+      const url = jobUrlInput.value.trim();
+      if (!url) {
+        showBanner(extractBanner, 'error', 'נא להדביק קישור תקין למשרה לפני החילוץ.');
+        jobUrlInput.focus();
+        return;
+      }
+
+      extractBtn.disabled = true;
+      extractBtn.textContent = 'מחלץ פרטים...';
+      showBanner(extractBanner, 'info', 'מתחבר ל-n8n ומחלץ את פרטי המשרה בעזרת Gemini...');
+
+      try {
+        const res = await fetch(EXTRACT_WEBHOOK, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const rawJob = Array.isArray(data) ? data[0] : data;
+        const job = rawJob?.json ? rawJob.json : rawJob;
+
+        if (job.title) jobTitleInput.value = job.title;
+        if (job.company) jobCompanyInput.value = job.company;
+        if (job.location) jobLocationInput.value = job.location;
+        if (job.description) jobDescriptionInput.value = job.description;
+
+        [jobTitleInput, jobCompanyInput, jobLocationInput, jobDescriptionInput].forEach(applyTextDirection);
+        showBanner(extractBanner, 'info', 'פרטי המשרה חולצו בהצלחה! ניתן לערוך אותם למטה ולשלוח לניתוח.');
+      } catch (err) {
+        showBanner(extractBanner, 'error', 'לא הצלחנו לחלץ פרטים מהקישור. ודאי ש-n8n פעיל בפורט 5679 או הזיני פרטים ידנית.');
+      } finally {
+        extractBtn.disabled = false;
+        extractBtn.textContent = 'חילוץ פרטי משרה';
+      }
+    });
+
+    jobForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const payload = {
+        title: jobTitleInput.value.trim(),
+        company: jobCompanyInput.value.trim(),
+        location: jobLocationInput.value.trim(),
+        url: jobUrlInput.value.trim(),
+        description: jobDescriptionInput.value.trim()
+      };
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'מנתח ושולח דוח...';
+      showBanner(submitBanner, 'info', 'המשרה נשלחה לניתוח מול קורות החיים שלך. הדוח בדרך למייל...');
+
+      try {
+        const res = await fetch(SUBMIT_WEBHOOK, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showBanner(submitBanner, 'info', 'הניתוח הושלם! הדוח המעוצב בדרך לתיבת המייל שלך.');
+      } catch (err) {
+        showBanner(submitBanner, 'error', 'שגיאה בשליחת המשרה ל-n8n. ודאי שהזרימה מופעלת (Active) בפורט 5679.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'הפעילי ניתוח פערים ושלחי דוח למייל';
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      jobUrlInput.value = '';
+      jobForm.reset();
+      extractBanner.className = 'banner extract-banner';
+      submitBanner.className = 'banner submit-banner';
+      [jobTitleInput, jobCompanyInput, jobLocationInput, jobDescriptionInput].forEach(applyTextDirection);
+    });
+  </script>
+</body>
+</html>
